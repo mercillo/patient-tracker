@@ -75,6 +75,7 @@ const patientFields = {
   zip: z
     .string({ error: "ZIP code is required" })
     .trim()
+    .min(1, "ZIP code is required")
     .regex(/^\d{5}(-\d{4})?$/, "Use 12345 or 12345-6789"),
 };
 

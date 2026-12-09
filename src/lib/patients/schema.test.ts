@@ -100,6 +100,10 @@ describe("patientSchema (create)", () => {
       expect(errorsFor({ ...valid, zip: "53211-4410" })).toEqual({});
     });
 
+    it("says a blank ZIP is required, not malformed", () => {
+      expect(errorsFor({ ...valid, zip: "" }).zip).toBe("ZIP code is required");
+    });
+
     it("rejects a malformed ZIP", () => {
       for (const zip of ["1234", "123456", "12345-67", "abcde"]) {
         expect(errorsFor({ ...valid, zip }).zip).toBe("Use 12345 or 12345-6789");
