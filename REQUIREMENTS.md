@@ -67,12 +67,6 @@ supabase/                    migrations + seed SQL
 5. **No hard delete.** "Churned" is the end of the patient lifecycle, and deleting health records is a compliance decision, not a UI button.
 6. Any status can change to any other status. There are no enforced transitions.
 
-## 3. Open questions sent to Finni
-
-- [ ] Deadline?
-- [ ] One address or several (home / mailing)?
-- [ ] Auth in scope, or assume a single provider?
-
 ---
 
 ## 4. Data model
