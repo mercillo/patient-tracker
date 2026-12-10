@@ -10,14 +10,13 @@ import { Select } from "@/components/ui/select";
 import { ApiError } from "@/lib/patients/api-client";
 import type { Patient } from "@/lib/patients/mapper";
 import {
-  PATIENT_STATUSES,
-  STATUS_LABELS,
   patientSchema,
   todayISO,
   type PatientFormValues,
   type PatientInput,
 } from "@/lib/patients/schema";
 import { US_STATES } from "@/lib/patients/us-states";
+import { StatusOptions } from "./status-options";
 
 // The add/edit patient form. React Hook Form tracks the values and errors;
 // the shared Zod schema decides what's valid (the API runs the same schema).
@@ -98,15 +97,19 @@ export function PatientForm({ defaultValues, submitLabel, onSubmit, onCancel }: 
         </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label="Date of birth" htmlFor="dateOfBirth" error={errors.dateOfBirth?.message}>
-            <Input type="date" max={todayISO()} {...control("dateOfBirth")} />
+            {/* max is set on focus, not as a prop: this page is prerendered, so a
+                prop would be stuck on the date the site was built. */}
+            <Input
+              type="date"
+              onFocus={(event) => {
+                event.currentTarget.max = todayISO();
+              }}
+              {...control("dateOfBirth")}
+            />
           </Field>
           <Field label="Status" htmlFor="status" error={errors.status?.message}>
             <Select {...control("status")}>
-              {PATIENT_STATUSES.map((status) => (
-                <option key={status} value={status}>
-                  {STATUS_LABELS[status]}
-                </option>
-              ))}
+              <StatusOptions />
             </Select>
           </Field>
         </div>
@@ -157,7 +160,8 @@ export function PatientForm({ defaultValues, submitLabel, onSubmit, onCancel }: 
 }
 
 // An existing patient → form values. The DB's null becomes "" for the inputs.
-export function toFormValues(patient: Patient): PatientFormValues {
+// Required<> makes a forgotten field a type error, even an optional one.
+export function toFormValues(patient: Patient): Required<PatientFormValues> {
   return {
     firstName: patient.firstName,
     middleName: patient.middleName ?? "",

@@ -1,21 +1,22 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { fetcher, patientsUrl, type PatientList as PatientListData } from "@/lib/patients/api-client";
-import { PATIENT_STATUSES, STATUS_LABELS, patientStatusSchema } from "@/lib/patients/schema";
+import { patientStatusSchema } from "@/lib/patients/schema";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { PatientTable, PatientTableSkeleton } from "./patient-table";
+import { StatusOptions } from "./status-options";
 
 // The patient list page's interactive part: search + status filter, then the
 // results in one of five states (loading, error, no patients, no matches, list).
 //
-// Filters live in the URL (?status=ACTIVE&q=smith), so a refresh or coming
-// back from a patient's page keeps them.
+// Filters live in the URL (?status=ACTIVE&q=smith), so a refresh or the
+// browser's Back button keeps them.
 
 export function PatientList() {
   const searchParams = useSearchParams();
@@ -26,6 +27,14 @@ export function PatientList() {
   const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
   const q = search.trim() === "" ? "" : debouncedSearch; // clearing applies immediately
+
+  // If the URL changes some other way (the header link, Back), update the input to
+  // match. Reads window.location because searchParams can lag behind fast typing.
+  useEffect(() => {
+    const urlSearch = new URLSearchParams(window.location.search).get("q") ?? "";
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing from the URL, which lives outside React
+    setSearch((current) => (current.trim() === urlSearch ? current : urlSearch));
+  }, [searchParams]);
 
   // SWR fetches when the URL changes, keeps the previous results on screen
   // while new ones load, and ignores responses that arrive out of order.
@@ -81,18 +90,14 @@ export function PatientList() {
             onChange={(event) => updateUrl({ status: event.target.value })}
           >
             <option value="">All statuses</option>
-            {PATIENT_STATUSES.map((value) => (
-              <option key={value} value={value}>
-                {STATUS_LABELS[value]}
-              </option>
-            ))}
+            <StatusOptions />
           </Select>
         </div>
       </div>
 
       {/* Announced to screen readers when the results change. */}
       <p aria-live="polite" className="min-h-5 text-sm text-zinc-500">
-        {data && (isFiltered ? `Showing ${data.patients.length} of ${data.total} patients` : `${data.total} patients`)}
+        {!error && data && (isFiltered ? `Showing ${data.patients.length} of ${data.total} patients` : `${data.total} patients`)}
       </p>
 
       <Results
@@ -122,7 +127,9 @@ function Results({
   onRetry: () => void;
   onClearFilters: () => void;
 }) {
-  if (error && !data) {
+  // Checked before data: after a failed request, `data` can still hold the
+  // previous filter's patients, which would be the wrong list to show.
+  if (error) {
     return (
       <EmptyState title="Couldn't load patients" body={error.message}>
         <Button variant="secondary" onClick={onRetry}>

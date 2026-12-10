@@ -5,7 +5,11 @@ import type { PatientInput, PatientStatus, PatientUpdate } from "./schema";
 // This file is the only place that knows both, so DB naming never leaks out.
 
 type PatientRow = Database["public"]["Tables"]["patients"]["Row"];
-type PatientInsertRow = Database["public"]["Tables"]["patients"]["Insert"];
+// Every column except the ones the database fills in. Required<> makes a
+// forgotten column a type error, even an optional one.
+type PatientInsertRow = Required<
+  Omit<Database["public"]["Tables"]["patients"]["Insert"], "id" | "created_at" | "updated_at">
+>;
 type PatientUpdateRow = Database["public"]["Tables"]["patients"]["Update"];
 
 // A patient as the API returns it.

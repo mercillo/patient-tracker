@@ -8,6 +8,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    // Component tests (.test.tsx) opt in to a browser-like environment with a
+    // "@vitest-environment jsdom" comment on their first line.
+    include: ["src/**/*.test.{ts,tsx}"],
   },
 });

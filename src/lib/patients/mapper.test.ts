@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toInsertRow, toPatient, toUpdateRow } from "./mapper";
+import { patientSchema } from "./schema";
 
 const row = {
   id: "8f14e45f-ceea-4f6a-9f1b-2a3c4d5e6f70",
@@ -43,5 +44,12 @@ describe("mapper", () => {
   it("only includes fields present in an update, keeping null (clear) values", () => {
     expect(toUpdateRow({ status: "CHURNED" })).toEqual({ status: "CHURNED" });
     expect(toUpdateRow({ middleName: null, city: "Dallas" })).toEqual({ middle_name: null, city: "Dallas" });
+  });
+
+  // toInsertRow is checked by its types, but toUpdateRow can't be (every field is
+  // optional), so this catches a new field that was left out of toUpdateRow.
+  it("copies every field in a full update", () => {
+    const input = patientSchema.parse({ ...toPatient(row), middleName: "Jo", street2: "Apt 4" });
+    expect(toUpdateRow(input)).toEqual(toInsertRow(input));
   });
 });

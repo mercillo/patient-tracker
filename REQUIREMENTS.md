@@ -8,30 +8,26 @@ A small full-stack web app that lets a provider enter and view patient informati
 - Use fictional data.
 - Graded on **UI/UX, code quality, and decisions and assumptions.** About 2–3 hours.
 
-> Items marked **(decide)** are my proposed defaults. Confirm or change them before building, and record the final call in the README's Decisions section.
+> This is the plan the app was built from, updated to match what was built. The [README](README.md) has setup, key choices, assumptions and next steps.
 
 ---
 
 ## 1. Stack
 
-| Layer | Choice | Why |
-|---|---|---|
-| Framework | **Next.js (App Router) + TypeScript** | One full-stack app: React UI and API route handlers in the same repo, typed end to end. The prompt encourages frameworks that simplify things |
-| Backend API | Next.js **route handlers** (`app/api/patients/...`) | A real HTTP API the frontend calls with `fetch`, so the frontend → API → DB split stays explicit. The browser never talks to Supabase directly |
-| Database | **Supabase (hosted Postgres)** via `supabase-js`, called **only from the server** | A real Postgres with no ORM layer to learn, a table editor for viewing data, and `ilike` for case-insensitive name search. It's also one of the tools the prompt suggests. Chosen over Firebase because patients are fixed-shape rows, and Firestore can't do case-insensitive substring search natively |
-| DB types | `supabase gen types typescript` → `src/lib/database.types.ts` | Typed queries without an ORM |
-| Validation | **Zod**, one schema shared by the form and the API | The same rules run on both sides, and the API never trusts the client |
-| Forms | React Hook Form + Zod resolver | Inline field errors with little code |
-| UI | Tailwind (+ shadcn/ui components) **(decide; leaning yes)** | Accessible, consistent components fast. shadcn copies component source into the repo, so I own and can explain every component |
-| Tests | Vitest | Validation schema + API handler tests |
-| Hosting | **Vercel** (free tier), connected to the GitHub repo | API routes need a server, so a static host like GitHub Pages won't work. Vercel runs Next.js with no config, deploys on every push and gives each PR a preview URL. Secrets are stored as Vercel environment variables |
-
-### Rendering
-- **`cacheComponents` / `partialPrefetching` are off.** Pages fetch from our own API routes at request time, so there's nothing to cache yet, and plain request-time rendering is easier to reason about and debug. Next.js plans to turn these on by default in its next major version; adopting them is a "Next steps" item.
+| Layer | Choice |
+|---|---|
+| Framework | **Next.js (App Router) + TypeScript** |
+| Backend API | Next.js **route handlers** (`app/api/patients/...`) |
+| Database | **Supabase (hosted Postgres)** via `supabase-js`, called **only from the server** |
+| DB types | `src/lib/database.types.ts`, hand-written in the format `supabase gen types` produces |
+| Validation | **Zod**, one schema shared by the form and the API |
+| Forms | React Hook Form + Zod resolver |
+| Data loading | **SWR** |
+| UI | **Tailwind** with a few hand-written components |
+| Tests | Vitest |
+| Hosting | **Vercel** (free tier), connected to the GitHub repo |
 
 ### Project structure
-Flat `src/` layout, the conventional Next.js shape. Feature folders would be over-built for one entity; I'd move to them once there's a second domain.
-
 ```
 src/
   app/                       routes only, kept thin
@@ -42,34 +38,34 @@ src/
     api/patients/route.ts        GET list · POST create
     api/patients/[id]/route.ts   GET one · PATCH update
   components/
-    ui/                      shadcn components (Button, Input, Select, Badge)
-    patients/                PatientTable, PatientForm, StatusBadge
+    ui/                      Button, Input, Select, Field, Alert, Skeleton
+    patients/                PatientList, PatientTable, PatientForm, PatientDetail, StatusBadge
   lib/
     patients/
       schema.ts (+ .test.ts) shared Zod schema
-      mapper.ts              DB row → API shape (toPatient)
+      mapper.ts              DB rows ↔ API shape
+      queries.ts             all database access
+      search.ts              cleans search text, builds the name filter
+      format.ts              names, dates and ages for display
+      us-states.ts           state list for the dropdown and validation
       api-client.ts          fetch wrappers the UI calls
+    api/responses.ts         shared 400 / 404 / 500 responses
     supabase/server.ts       server-only Supabase client
+    use-debounced-value.ts   delays search until typing pauses
     database.types.ts        DB types
 supabase/                    migrations + seed SQL
 ```
-
-### Working rules (the next round is extending this code by hand, without AI)
-- Every library earns its place, and I can explain what it does for me and what I'd write without it.
-- Boring, explicit patterns over clever ones: one file per step in the field chain (migration → `database.types.ts` → Zod schema → mapper → API → form → list/detail).
-- Tests on the schema and API so changes can be checked live with `npm test`.
-- Before the interview: add one field (e.g. `phone`) by hand, without AI, following the README checklist.
 
 ---
 
 ## 2. Assumptions
 
 1. **A single provider uses the app, with no login.** Auth is out of scope for a take-home; it's listed under "Next steps."
-2. **Data is fictional** and seeded on setup (about 20–30 patients across all four statuses).
+2. **Data is fictional** and seeded on setup (24 patients across all four statuses).
 3. **US addresses only.**
-4. **One address per patient** **(decide; asked Finni)**.
-5. **No hard delete** **(decide)**. "Churned" is the end of the patient lifecycle, and deleting health records is a compliance decision, not a UI button.
-6. Any status can change to any other status. There are no enforced transitions **(decide)**.
+4. **One address per patient.**
+5. **No hard delete.** "Churned" is the end of the patient lifecycle, and deleting health records is a compliance decision, not a UI button.
+6. Any status can change to any other status. There are no enforced transitions.
 
 ## 3. Open questions sent to Finni
 
@@ -98,11 +94,7 @@ supabase/                    migrations + seed SQL
 
 Table: `patients`. DB columns are snake_case (`first_name`, `date_of_birth`, ...). One `toPatient()` mapper turns a row into the camelCase API shape, so the API doesn't leak DB naming.
 
-**Security:** row level security (RLS) is enabled on `patients` with no public policies. Only the server, using the secret key (`src/lib/supabase/server.ts`, marked `server-only`), can read or write it.
-
-**Why a structured address instead of one text field:** you can filter and sort by city or state later, it validates cleanly, and it's ready for real address APIs.
-
-**Why the date of birth is a `date`, not a timestamp:** a birthday has no time zone. Storing a timestamp can shift it by a day.
+**Security:** row level security (RLS) is enabled on `patients` with no public policies, and the server role is granted select, insert and update but not delete. Only the server, using the secret key (`src/lib/supabase/server.ts`, marked `server-only`), can read or write it.
 
 ---
 
@@ -110,13 +102,14 @@ Table: `patients`. DB columns are snake_case (`first_name`, `date_of_birth`, ...
 
 | Method | Route | Purpose | Responses |
 |---|---|---|---|
-| `GET` | `/api/patients?status=ACTIVE&q=smith` | List, with optional status filter and name search | 200 |
+| `GET` | `/api/patients?status=ACTIVE&q=smith` | List, with optional status filter and name search | 200 · 400 |
 | `POST` | `/api/patients` | Create | 201 · 400 with field errors |
 | `GET` | `/api/patients/:id` | One patient | 200 · 404 |
 | `PATCH` | `/api/patients/:id` | Update (including status changes) | 200 · 400 · 404 |
 
 - Every request body is validated with the shared Zod schema. A failure returns `400` with `{ errors: { field: message } }`.
-- Search (`q`) matches first, middle or last name, case-insensitive: `.or('first_name.ilike.%q%,middle_name.ilike.%q%,last_name.ilike.%q%')`. Strip `%`, `,`, `(` and `)` from `q` first, so user input can't inject extra filter terms.
+- Search (`q`) matches first, middle or last name, case-insensitive. It's split into words (up to 5), and every word must match one of the names, so "avery whit" finds Avery Whitlock. Characters with special meaning in a filter (such as `%`, `,`, `(` and `)`) are removed first, so user input can't inject extra filter terms.
+- The list returns `{ patients, total }`, where `total` ignores the filters. Other routes return `{ patient }`.
 
 ---
 
@@ -125,7 +118,7 @@ Table: `patients`. DB columns are snake_case (`first_name`, `date_of_birth`, ...
 ### Pages
 1. **Patient list** (`/`)
    - Table on desktop, cards on mobile. Columns: name, date of birth (with age), status, city/state.
-   - **Search by name** + **filter by status** (all four statuses, plus "All"), with a count shown ("Showing 8 of 24").
+   - **Search by name** + **filter by status** (all four statuses, plus "All"), with a count shown ("Showing 8 of 24 patients"). Both are kept in the URL.
    - **Status badges** with distinct colors (Inquiry, Onboarding, Active, Churned).
    - "Add patient" button. Click a row → detail page.
 2. **Add patient** (`/patients/new`): a form with inline validation; on save → redirect to the detail page with a success message.
@@ -158,22 +151,21 @@ Validate each step before moving on.
 
 | # | Step | Validate |
 |---|---|---|
-| 1 | Scaffold Next.js + TS + Tailwind; create a Supabase project; `supabase/migrations/0001_patients.sql` (table, enum, trigger, RLS) + `supabase/seed.sql`; server client + generated types | The Supabase table editor shows the seeded patients |
+| 1 | Scaffold Next.js + TS + Tailwind; create a Supabase project; `supabase/migrations/0001_patients.sql` (table, enum, trigger, RLS), `0002_patients_grants.sql` (server access) + `supabase/seed.sql`; server client + database types | The Supabase table editor shows the seeded patients |
 | 2 | Shared Zod schema + tests | `npm test` passes (bad DOB, missing fields, bad zip) |
 | 3 | API route handlers (list/filter/search, create, get, patch) | Hit with `curl`: 200 / 201 / 400 / 404 as expected |
 | 4 | Patient list page: table, search, status filter, badges, empty/loading states | Manual: filter + search combinations |
 | 5 | Add form + detail/edit page with inline validation | Create, edit, change status; invalid input shows field errors |
 | 6 | Polish: mobile layout, a11y pass, error states | DevTools phone width; tab through the form |
-| 7 | Deploy to Vercel (env vars set); README: live URL, setup, decisions, assumptions, trade-offs, next steps, **"How to add a field" checklist**; screenshots | The live URL works; a fresh clone runs with the documented commands |
+| 7 | Deploy to Vercel (env vars set); README: live URL, setup, assumptions, next steps, **"How to add a field" checklist** | The live URL works; a fresh clone runs with the documented commands |
 
 ## 9. Done checklist
-- [ ] Deployed URL in the README works (the reviewer's main path)
-- [ ] Local setup works on a clean machine: create a free Supabase project → run the migration and seed SQL in the SQL editor → copy `.env.example` to `.env.local` (`SUPABASE_URL`, `SUPABASE_SECRET_KEY`) → `npm install` → `npm run dev`
-- [ ] README Decisions records the trade-off: no zero-setup local run, in exchange for a real hosted Postgres; the live URL covers it
-- [ ] No secrets committed (`.env.local` is gitignored; only `.env.example` is in the repo)
-- [ ] `npx tsc --noEmit`, `npm run lint`, `npm test` all pass
-- [ ] Every field in the prompt is captured, shown and editable
-- [ ] Validation runs on both client and server
-- [ ] Loading, empty and error states exist
-- [ ] README explains **decisions, assumptions, trade-offs and next steps**
-- [ ] Only fictional data in the repo
+- [x] Deployed URL in the README works (the reviewer's main path)
+- [ ] Local setup works on a clean machine: create a free Supabase project → run both migrations and the seed SQL in the SQL editor → copy `.env.example` to `.env.local` (`SUPABASE_URL`, `SUPABASE_SECRET_KEY`) → `npm install` → `npm run dev`
+- [x] No secrets committed (`.env.local` is gitignored; only `.env.example` is in the repo)
+- [x] `npm run typecheck`, `npm run lint`, `npm test` all pass
+- [x] Every field in the prompt is captured, shown and editable
+- [x] Validation runs on both client and server
+- [x] Loading, empty and error states exist
+- [x] README explains **setup, assumptions and next steps**
+- [x] Only fictional data in the repo

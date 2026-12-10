@@ -10,9 +10,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, fetcher, patientUrl, updatePatient } from "@/lib/patients/api-client";
 import { ageInYears, formatAge, formatDate, fullName } from "@/lib/patients/format";
 import type { Patient } from "@/lib/patients/mapper";
-import { PATIENT_STATUSES, STATUS_LABELS, type PatientStatus } from "@/lib/patients/schema";
+import { STATUS_LABELS, type PatientStatus } from "@/lib/patients/schema";
 import { PatientForm, toFormValues } from "./patient-form";
 import { StatusBadge } from "./status-badge";
+import { StatusOptions } from "./status-options";
 
 type Notice = { tone: "success" | "error"; message: string } | null;
 
@@ -100,11 +101,7 @@ export function PatientDetail({ id, justCreated }: { id: string; justCreated: bo
                 disabled={isSavingStatus}
                 onChange={(event) => changeStatus(event.target.value as PatientStatus)}
               >
-                {PATIENT_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {STATUS_LABELS[status]}
-                  </option>
-                ))}
+                <StatusOptions />
               </Select>
             </div>
             <Button

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ComponentProps } from "react";
 
-type Variant = "primary" | "secondary" | "ghost";
+type Variant = "primary" | "secondary";
 
 const base =
   "inline-flex h-9 items-center justify-center gap-2 rounded-md px-3.5 text-sm font-medium whitespace-nowrap transition-colors " +
@@ -11,7 +11,6 @@ const base =
 const variants: Record<Variant, string> = {
   primary: "bg-zinc-900 text-white hover:bg-zinc-700",
   secondary: "border border-zinc-300 bg-white text-zinc-900 shadow-xs hover:bg-zinc-50",
-  ghost: "text-zinc-700 hover:bg-zinc-100",
 };
 
 export function buttonClasses(variant: Variant = "primary", className = "") {
