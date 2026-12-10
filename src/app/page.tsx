@@ -11,7 +11,6 @@ export default function PatientsPage() {
       <div className="flex items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Patients</h1>
-          <p className="text-sm text-zinc-500">Everyone you&apos;re tracking, from first inquiry onward.</p>
         </div>
         <ButtonLink href="/patients/new">Add patient</ButtonLink>
       </div>
